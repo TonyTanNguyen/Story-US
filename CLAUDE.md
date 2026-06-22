@@ -41,6 +41,19 @@ before the next runs.
 - A Claude Code build with the **Workflow** tool and access to **Opus** (the writing stages use it).
 - The three bundled skills under `.claude/skills/` (auto-discovered when you open this repo): do not delete them.
 
+## Retargeting to a different niche/channel
+
+This ships configured for an 1860s American-frontier "quiet redemption" channel. To point it at a
+different channel, edit **two things only**:
+
+1. The **`NICHE` config block** near the top of `write-scripts.workflow.js` — one object holding the
+   genre, era, recurring lead's locked appearance, story "soul", and the image closing line. Every
+   prompt in the workflow reads from it, so nothing else hardcodes the niche.
+2. **`Master Prompt.txt`** — replace with your own channel bible (the variation banks, voice, safety,
+   packaging engine).
+
+The `srt-to-image-prompts` skill is already niche-agnostic and needs no changes.
+
 ## Ground rules
 
 - Scripts are **100% original** (MODE A). Anything dropped in `Reference Script/` is inspiration for

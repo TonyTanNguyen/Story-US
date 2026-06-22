@@ -1,6 +1,6 @@
 export const meta = {
   name: 'write-scripts',
-  description: 'Write N original 1860s frontier YouTube scripts, each in its own story folder, then independently review for Master-Prompt compliance, policy-check, TTS-normalize, build SRT + script-for-TTS lines + character/scene image prompts. Every stage is verified on disk before the next runs; an independent reviewer (not the writer) gates quality.',
+  description: 'Write N original YouTube scripts for the configured niche (see the NICHE config block + Master Prompt.txt), each in its own story folder, then independently review for Master-Prompt compliance, policy-check, TTS-normalize, build SRT + script-for-TTS lines + character/scene image prompts. Every stage is verified on disk before the next runs; an independent reviewer (not the writer) gates quality.',
   phases: [
     { title: 'Angles', detail: 'Generate N diverse, original story angles', model: 'opus' },
     { title: 'Write', detail: 'Opus writer per angle; structural verify + independent Master-Prompt-compliance review', model: 'opus' },
@@ -40,22 +40,43 @@ const DIVIDER = '===PRODUCTION KIT==='
 const TARGET_WORDS = 6500
 const MIN_WORDS = 5000 // hard floor; below this a write is rejected and retried
 
+// ================= NICHE CONFIG =================
+// Everything channel/genre-specific lives in this ONE block. To retarget the whole pipeline to a
+// different channel, edit these strings (and swap Master Prompt.txt) — nothing else in the workflow
+// hardcodes the niche. The default below is the 1860s American-frontier "quiet redemption" channel.
+const NICHE = {
+  genre: 'frontier "quiet redemption"',          // short genre label, used in the writer prompt
+  era: '1860s-1890s',                            // period span, for "period truth" checks
+  eraShort: '1860s',                             // short era label for "no anachronisms" lines
+  leadNoun: 'heroine',                           // how the recurring lead is referred to (heroine / lead / protagonist)
+  // One-line description of the locked recurring lead, used when inventing angles:
+  leadShort: 'young woman, long platinum-white/silvery hair, pale blue-grey eyes, composed and quietly capable',
+  // The locked identity checklist — must stay identical across every script AND every image prompt:
+  leadLocked: 'platinum-white hair, pale blue-grey eyes, dusty-rose dress, composed temperament',
+  // A fuller image-prompt description of the lead (~age, hair, eyes, signature wardrobe):
+  leadImage: 'a woman ~30, long platinum-white hair, pale ice-blue/grey eyes, signature dusty-rose day dress',
+  // The story's emotional "soul" the independent compliance reviewer enforces:
+  soul: 'dignity over spectacle; quiet, earned, mutual redemption; no helpless lead, no pure savior; restraint over melodrama',
+  // The line every image prompt must end with:
+  imageClosing: 'No text, no subtitles.',
+}
+
 // Anti-rationalization "don't" lists — name the failure modes so the model can't drift into them.
 const WRITE_DONTS =
   `HARD CONSTRAINTS — do NOT do any of these (each is an automatic reject):\n` +
   `  - Do NOT copy any phrase, name, sentence structure, or specific detail from the reference scripts. They are inspiration for emotional rhythm ONLY.\n` +
-  `  - Do NOT write the heroine as helpless, nor anyone as a pure "savior". Redemption is quiet, earned, and mutual.\n` +
-  `  - Do NOT break 1860s-1890s period truth: no modern words, objects, idioms, or anachronisms.\n` +
+  `  - Do NOT write the ${NICHE.leadNoun} as helpless, nor anyone as a pure "savior". ${NICHE.soul}.\n` +
+  `  - Do NOT break ${NICHE.era} period truth: no modern words, objects, idioms, or anachronisms.\n` +
   `  - Do NOT include sexual content, graphic violence, gore, or profanity. Keep it clean and family-respectful.\n` +
   `  - Do NOT put markdown, headers, labels, brackets, stage directions, or metadata in the narration. Plain prose only.\n` +
   `  - Do NOT drop below ${MIN_WORDS} words or rush/compress the ending.\n` +
   `  - Do NOT omit the mandatory WILDCARD element from the angle.\n` +
-  `  - Do NOT drift the locked heroine's identity (platinum-white hair, pale blue-grey eyes, dusty-rose dress, composed temperament).\n`
+  `  - Do NOT drift the locked ${NICHE.leadNoun}'s identity (${NICHE.leadLocked}).\n`
 const IMG_DONTS =
   `HARD CONSTRAINTS — do NOT do any of these:\n` +
-  `  - Do NOT change the heroine's locked identity (hair, eyes, dress) between prompts.\n` +
+  `  - Do NOT change the ${NICHE.leadNoun}'s locked identity (hair, eyes, dress) between prompts.\n` +
   `  - Do NOT include any text, captions, watermarks, logos, or subtitles in the described image.\n` +
-  `  - Do NOT add modern objects or anachronisms; every setting is period-accurate 1860s.\n` +
+  `  - Do NOT add modern objects or anachronisms; every setting is period-accurate ${NICHE.eraShort}.\n` +
   `  - Do NOT merge two SRT blocks into one prompt, or split one block across two prompts.\n`
 
 // ================= Schemas =================
@@ -67,11 +88,11 @@ const ANGLE_SCHEMA = {
       items: {
         type: 'object',
         properties: {
-          title: { type: 'string' }, premise: { type: 'string' }, heroineName: { type: 'string' },
+          title: { type: 'string' }, premise: { type: 'string' }, leadName: { type: 'string' },
           circumstance: { type: 'string' }, otherLead: { type: 'string' }, setting: { type: 'string' },
           threat: { type: 'string' }, motif: { type: 'string' }, season: { type: 'string' }, wildcard: { type: 'string' },
         },
-        required: ['title', 'premise', 'heroineName', 'circumstance', 'otherLead', 'setting', 'threat', 'motif', 'season', 'wildcard'],
+        required: ['title', 'premise', 'leadName', 'circumstance', 'otherLead', 'setting', 'threat', 'motif', 'season', 'wildcard'],
       },
     },
   },
@@ -115,7 +136,7 @@ let angles = []
 for (let k = 1; k <= 2; k++) {
   const r = await agent(
     `Read the Master Prompt at "${MASTER}" in full. You MAY skim the competitor reference scripts in "${REFDIR}" ONLY to absorb the genre's emotional patterns — never to copy names, lines, or specifics.\n\n` +
-    `Invent ${COUNT} DISTINCT, original story angles for the channel's locked recurring heroine (young woman, long platinum-white/silvery hair, pale blue-grey eyes, composed and quietly capable). For each angle, roll a DIFFERENT combination from the Master Prompt's VARIATION BANKS. No two angles may share the same circumstance, setting, or threat. Each must include one genuine WILDCARD element. Fresh premises inspired by the genre, NOT copies of any reference.\n\n` +
+    `Invent ${COUNT} DISTINCT, original story angles for the channel's locked recurring ${NICHE.leadNoun} (${NICHE.leadShort}). For each angle, roll a DIFFERENT combination from the Master Prompt's VARIATION BANKS. No two angles may share the same circumstance, setting, or threat. Each must include one genuine WILDCARD element. Fresh premises inspired by the genre, NOT copies of any reference.\n\n` +
     `Return EXACTLY ${COUNT} structured angles.`,
     { phase: 'Angles', model: 'opus', agentType: 'general-purpose', schema: ANGLE_SCHEMA }
   )
@@ -143,7 +164,7 @@ const results = await pipeline(
     // A1. Produce the script, verify structure on disk (producer self-check is NOT trusted).
     const struct = await ensure(2, `write:${n}`,
       (k) => agent(
-        `You are writing ONE complete, original frontier "quiet redemption" YouTube script.\n\n` +
+        `You are writing ONE complete, original ${NICHE.genre} YouTube script.\n\n` +
         `Read the Master Prompt at "${MASTER}" in full and follow it EXACTLY. Operate in MODE A (fresh original story). Build this episode from the angle below — keep its circumstance/setting/threat/wildcard, invent all concrete detail yourself:\n\n${JSON.stringify(angle, null, 2)}\n\n` +
         `Write a narration of AT LEAST ${TARGET_WORDS} words (NEVER below ${MIN_WORDS}), 3rd person past tense, restrained, perfectly clean for TTS.\n\n` +
         WRITE_DONTS + `\n` +
@@ -169,9 +190,9 @@ const results = await pipeline(
       `You are an INDEPENDENT reviewer. You did NOT write this script. Treat it as unverified work to be judged on its merits — any clever phrasing is not an excuse.\n\n` +
       `Read the Master Prompt at "${MASTER}" and the narration at "${narrPath}" (both with the Read tool). You MAY skim "${REFDIR}" to check the script did not lift names/lines/specifics from the references.\n\n` +
       `Judge against this rubric and FAIL if any item is violated:\n` +
-      `  1. SOUL: dignity over spectacle; quiet, earned, mutual redemption; no helpless heroine, no pure savior; restraint over melodrama.\n` +
-      `  2. LOCKED HEROINE present and consistent (platinum-white hair, pale blue-grey eyes, dusty-rose dress, composed/observant/dignified).\n` +
-      `  3. PERIOD TRUTH: 1860s-1890s; no anachronisms, modern idioms, or out-of-era objects.\n` +
+      `  1. SOUL: ${NICHE.soul}.\n` +
+      `  2. LOCKED LEAD (${NICHE.leadNoun}) present and consistent (${NICHE.leadLocked}).\n` +
+      `  3. PERIOD TRUTH: ${NICHE.era}; no anachronisms, modern idioms, or out-of-era objects.\n` +
       `  4. MODE A ORIGINALITY: not a copy of any reference; no borrowed names, lines, or distinctive specifics (set copiedFromReference accordingly).\n` +
       `  5. WILDCARD from the angle ("${(angle && angle.wildcard) || ''}") is genuinely present.\n` +
       `  6. VOICE: 3rd person past tense, restrained; no markdown/labels/metadata in the prose.\n` +
@@ -309,7 +330,7 @@ const results = await pipeline(
     }
     const v = await ensure(2, `images:${n}`,
       (k) => agent(
-        `Invoke the Skill tool with skill "srt-to-image-prompts" and convert the SRT at "${srtPath}" into (1) a locked character sheet and (2) exactly one self-contained scene image-prompt per SRT block — STRICT 1:1. This SRT has EXACTLY ${srtBlocks} blocks, so produce EXACTLY ${srtBlocks} numbered scene prompts after the character sheet. The recurring female lead is the channel's locked heroine: a woman ~30, long platinum-white hair, pale ice-blue/grey eyes, signature dusty-rose day dress — identity consistent across all prompts (use @tags). Each scene prompt must end with "No text, no subtitles."\n\n` +
+        `Invoke the Skill tool with skill "srt-to-image-prompts" and convert the SRT at "${srtPath}" into (1) a locked character sheet and (2) exactly one self-contained scene image-prompt per SRT block — STRICT 1:1. This SRT has EXACTLY ${srtBlocks} blocks, so produce EXACTLY ${srtBlocks} numbered scene prompts after the character sheet. The recurring lead is the channel's locked ${NICHE.leadNoun}: ${NICHE.leadImage} — identity consistent across all prompts (use @tags). Every setting is period-accurate ${NICHE.eraShort}. Each scene prompt must end with "${NICHE.imageClosing}".\n\n` +
         IMG_DONTS + `\n` +
         `Save the full output to "${outPath}" with the Write tool (overwrite). ` +
         (k > 1 ? `PREVIOUS ATTEMPT HAD THE WRONG COUNT — produce EXACTLY ${srtBlocks} scene prompts, no more, no fewer. ` : '') +
