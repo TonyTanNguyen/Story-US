@@ -1,0 +1,17 @@
+# Generated output — each run lands here
+Output/
+
+# Python
+__pycache__/
+*.pyc
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+*.swp
+
+# Local Claude Code state (keep .claude/skills/, ignore the rest)
+.claude/settings.local.json
+.claude/projects/
+.claude/todos/
+.claude/shell-snapshots/
